@@ -102,9 +102,9 @@ async function installApp() {
     return;
   }
   const steps = isIOS()
-    ? ['Abre esta página en Safari.', 'Toca el botón Compartir (el cuadro con la flecha hacia arriba ⬆️).', 'Elige “Agregar a pantalla de inicio”.', 'Toca “Agregar”. Listo: aparecerá el ícono de Chat Privado.']
-    : ['Abre el menú del navegador (los tres puntos ⋮ arriba a la derecha).', 'Elige “Instalar app” o “Agregar a pantalla principal”.', 'Confirma con “Instalar”. Listo: aparecerá el ícono de Chat Privado.'];
-  modal('Instalar Chat Privado', h('div', {}, h('ol', { class: 'steps' }, ...steps.map((t) => h('li', {}, t))),
+    ? ['Abre esta página en Safari.', 'Toca el botón Compartir (el cuadro con la flecha hacia arriba ⬆️).', 'Elige “Agregar a pantalla de inicio”.', 'Toca “Agregar”. Listo: aparecerá el ícono de ' + APP_NAME + '.']
+    : ['Abre el menú del navegador (los tres puntos ⋮ arriba a la derecha).', 'Elige “Instalar app” o “Agregar a pantalla principal”.', 'Confirma con “Instalar”. Listo: aparecerá el ícono de ' + APP_NAME + '.'];
+  modal('Instalar ' + APP_NAME, h('div', {}, h('ol', { class: 'steps' }, ...steps.map((t) => h('li', {}, t))),
     h('p', { class: 'note' }, 'Se abre a pantalla completa como cualquier app, sin barra del navegador.')), [{ label: 'Entendido', on: (c) => c() }]);
 }
 function installButton(cls = 'btn ghost block') {
@@ -363,7 +363,7 @@ async function onMemberChange(row) {
   if (S.me.role === 'admin') {
     const prev = S.members.get(row.user_id);
     if (prev && prev.public_key?.x !== row.public_key?.x) { S.convKeys.delete(row.user_id); if (S.conv === row.user_id && prev.public_key) toast(`El código de seguridad de ${row.display_name} cambió.`); }
-    if (!prev && row.status === 'pending') notify('Nueva solicitud de acceso', `${row.display_name} quiere unirse.`);
+    if (!prev && row.status === 'pending') notify(APP_NAME, '¡Tienes algo nuevo! 🎁');
     S.members.set(row.user_id, { ...prev, ...row });
     renderSideList();
     if (S.conv === row.user_id) { renderChatHeader(); renderComposerState(); if (prev?.public_key?.x !== row.public_key?.x) loadMessages(); }
@@ -383,8 +383,7 @@ async function onMessageInsert(row) {
     renderSideList();
   }
   if (row.sender_id !== S.user.id) {
-    const from = S.me.role === 'admin' ? (S.members.get(row.user_id)?.display_name || 'Usuario') : (S.admin?.display_name || 'Administrador');
-    if (document.hidden || S.conv !== row.user_id) notify(from, 'Nuevo mensaje cifrado');
+    if (document.hidden || S.conv !== row.user_id) notify(APP_NAME, '¡Tienes algo nuevo! 🎁');
   }
   if (S.conv !== row.user_id || S.messages.some((m) => m.id === row.id)) return;
   const m = await decryptRow(row);
@@ -406,8 +405,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && S.
 function notify(title, body) {
   try {
     if ('Notification' in window && Notification.permission === 'granted' && document.hidden) {
-      // Por privacidad la notificación no muestra el contenido del mensaje.
-      new Notification(title, { body, icon: 'icons/icon.svg', tag: 'chat-privado' });
+      // Por privacidad la notificación no dice quién escribe ni que es un chat.
+      new Notification(title, { body, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'pb-aviso' });
     }
   } catch { /* ignorar */ }
 }

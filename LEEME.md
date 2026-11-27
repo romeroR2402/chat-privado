@@ -1,4 +1,6 @@
-# Chat Privado
+# Chat Privado (se instala como "Puzzle Bloques")
+
+Para no llamar la atención, en el teléfono aparece como un juego: ícono de bloques de colores y nombre **Puzzle Bloques**. Las notificaciones solo dicen "¡Tienes algo nuevo! 🎁", sin el nombre de quién escribe ni el texto del mensaje. El nombre se cambia en `config.js` (`APP_NAME`), `manifest.webmanifest` e `index.html`.
 
 Chat al estilo WhatsApp entre **el administrador y cada usuario aprobado**, con cifrado de extremo a extremo.
 

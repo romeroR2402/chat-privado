@@ -1,5 +1,5 @@
 // Service worker: guarda solo los archivos de la app (nunca mensajes ni archivos).
-const CACHE = 'chat-privado-v2';
+const CACHE = 'chat-privado-v3';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './crypto.js', './picker.js', './config.js', './vendor/supabase.js', './manifest.webmanifest', './icons/icon.svg'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS))); self.skipWaiting(); });
 self.addEventListener('activate', (e) => {
