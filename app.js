@@ -2,6 +2,7 @@ import { createClient } from './vendor/supabase.js';
 import { SUPABASE_URL, SUPABASE_KEY, APP_NAME, MAX_FILE_MB } from './config.js';
 import * as E2E from './crypto.js';
 import { createPicker, emojiOnlyCount } from './picker.js';
+import { initGame } from './game.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'chat-privado-auth' },
@@ -47,6 +48,7 @@ function toast(msg) {
 const ICON = {
   send: '<svg viewBox="0 0 24 24"><path d="M2 21l21-9L2 3v7l15 2-15 2z"/></svg>',
   smile: '<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm-3.5-9a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zm7 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM12 17.5c2.3 0 4.3-1.4 5.1-3.5H6.9c.8 2.1 2.8 3.5 5.1 3.5z"/></svg>',
+  game: '<svg viewBox="0 0 24 24"><path d="M21 6H3a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2zm-10 7H8v3H6v-3H3v-2h3V8h2v3h3v2zm4.5 2a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm4-3a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/></svg>',
   download: '<svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>',
   clip: '<svg viewBox="0 0 24 24"><path d="M16.5 6v11.5a4 4 0 0 1-8 0V5a2.5 2.5 0 0 1 5 0v10.5a1 1 0 0 1-2 0V6H10v9.5a2.5 2.5 0 0 0 5 0V5a4 4 0 0 0-8 0v12.5a5.5 5.5 0 0 0 11 0V6h-1.5z"/></svg>',
   menu: '<svg viewBox="0 0 24 24"><path d="M12 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>',
@@ -111,8 +113,33 @@ function installButton(cls = 'btn ghost block') {
   return h('button', { class: cls + ' install-btn' + (isStandalone() ? ' hidden' : ''), type: 'button', onclick: installApp }, h('span', { html: ICON.download, class: 'ic' }), 'Instalar app');
 }
 
+// ---------------------------------------------------------------- portada (juego)
+// Al abrir se ve el juego. Tocar 5 veces el puntaje muestra el chat.
+let game = null;
+let hiddenAt = 0;
+const COVER_AFTER_MS = 30000; // si la app pasa 30 s en segundo plano, al volver se ve el juego
+const coverOn = () => !!game && game.visible;
+function showGame() {
+  document.querySelectorAll('.modal-bg, .viewer').forEach((m) => m.remove());
+  if (els.picker?.open) { els.picker.toggle(false); els.emojiBtn?.classList.remove('on'); }
+  game.show();
+}
+function revealChat() {
+  game.hide();
+  markRead();
+  els.input && window.matchMedia('(min-width: 761px)').matches && els.input.focus();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) hiddenAt = Date.now();
+  else if (game && !game.visible && hiddenAt && Date.now() - hiddenAt > COVER_AFTER_MS) showGame();
+});
+const gameButton = (extra = '') => h('button', { class: 'iconbtn ' + extra, title: 'Volver al juego', 'aria-label': 'Volver al juego', onclick: showGame, html: ICON.game });
+
 // ---------------------------------------------------------------- arranque
 async function boot() {
+  game = initGame({ onSecret: revealChat, canInstall: () => !isStandalone(), onInstall: installApp });
+  document.body.append(game.el);
+  game.show();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   sb.auth.onAuthStateChange((event, session) => {
     if (event === 'PASSWORD_RECOVERY') { S.recovering = true; S.user = session?.user || null; renderNewPassword(); }
@@ -194,7 +221,7 @@ async function logout() {
 
 // ---------------------------------------------------------------- pantallas de acceso
 function brandBlock(sub) {
-  return h('div', { class: 'brand' }, h('img', { src: 'icons/icon.svg', alt: '' }),
+  return h('div', { class: 'brand' }, h('img', { src: 'icons/icon.svg', alt: 'Volver al juego', title: 'Volver al juego', class: 'brand-ic', onclick: showGame }),
     h('div', {}, h('h1', {}, APP_NAME), h('p', {}, sub)));
 }
 
@@ -248,7 +275,7 @@ function renderAuth(tab = 'login') {
     installButton(),
     h('div', { class: 'lockline' }, icon('lock'), h('span', {},
       'Tus mensajes, fotos y videos se cifran en tu dispositivo. Tu contraseña también protege tu clave de cifrado: guárdala bien.')))));
-  (tab === 'register' ? name : email).focus();
+  if (!coverOn()) (tab === 'register' ? name : email).focus();
 }
 
 function renderForgot(prefill = '') {
@@ -325,7 +352,7 @@ function renderUnlock(mode) {
       } catch (ex) { err.textContent = errText(ex); }
     } }, 'No puedo desbloquear: crear claves nuevas') : null,
     h('br'), h('button', { class: 'link', onclick: logout }, 'Cerrar sesión'), installButton())));
-  pass.focus();
+  if (!coverOn()) pass.focus();
 }
 
 function renderWaiting() {
@@ -378,18 +405,18 @@ async function onMessageInsert(row) {
   if (S.me.role === 'admin') {
     const s = S.summary.get(row.user_id) || { last_at: null, unread: 0 };
     s.last_at = row.created_at;
-    if (row.sender_id !== S.user.id && !(S.conv === row.user_id && !document.hidden)) s.unread++;
+    if (row.sender_id !== S.user.id && !(S.conv === row.user_id && !document.hidden && !coverOn())) s.unread++;
     S.summary.set(row.user_id, s);
     renderSideList();
   }
   if (row.sender_id !== S.user.id) {
-    if (document.hidden || S.conv !== row.user_id) notify(APP_NAME, '¡Tienes algo nuevo! 🎁');
+    if (document.hidden || coverOn() || S.conv !== row.user_id) notify(APP_NAME, '¡Tienes algo nuevo! 🎁');
   }
   if (S.conv !== row.user_id || S.messages.some((m) => m.id === row.id)) return;
   const m = await decryptRow(row);
   S.messages.push(m);
   appendMessage(m, true);
-  if (row.sender_id !== S.user.id && !document.hidden) markRead();
+  if (row.sender_id !== S.user.id && !document.hidden && !coverOn()) markRead();
   updateTitle();
 }
 function onMessageUpdate(row) {
@@ -400,11 +427,11 @@ function onMessageUpdate(row) {
     if (el) { el.innerHTML = ICON.ticks; el.classList.add('read'); }
   }
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && S.conv) markRead(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S.conv && !coverOn()) markRead(); });
 
 function notify(title, body) {
   try {
-    if ('Notification' in window && Notification.permission === 'granted' && document.hidden) {
+    if ('Notification' in window && Notification.permission === 'granted' && (document.hidden || coverOn())) {
       // Por privacidad la notificación no dice quién escribe ni que es un chat.
       new Notification(title, { body, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'pb-aviso' });
     }
@@ -492,6 +519,7 @@ function renderChatHeader() {
     els.withBack ? h('button', { class: 'iconbtn only-mobile', 'aria-label': 'Volver', onclick: closeConv, html: ICON.back }) : null,
     avatar(name),
     h('div', { class: 'title' }, h('b', {}, name), h('small', {}, sub)),
+    gameButton(S.me.role === 'admin' ? 'only-mobile' : ''),
     h('button', { class: 'iconbtn', title: 'Código de seguridad', 'aria-label': 'Código de seguridad', onclick: showSafety, html: ICON.lock }),
     S.me.role === 'admin'
       ? h('button', { class: 'iconbtn', title: 'Opciones', 'aria-label': 'Opciones', onclick: () => memberMenu(peer), html: ICON.menu })
@@ -587,7 +615,7 @@ function viewer(url) {
 }
 
 async function markRead() {
-  if (!S.conv || document.hidden) return;
+  if (!S.conv || document.hidden || coverOn()) return;
   const unread = S.messages.some((m) => m.sender_id !== S.user.id && !m.read_at);
   if (S.me.role === 'admin') { const s = S.summary.get(S.conv); if (s && s.unread) { s.unread = 0; renderSideList(); } }
   updateTitle();
@@ -660,6 +688,7 @@ async function renderAdmin() {
   els.listBox = h('div', { class: 'list' });
   els.side.append(
     h('div', { class: 'topbar' }, avatar(S.me.display_name), h('div', { class: 'title' }, h('b', {}, S.me.display_name), h('small', {}, 'Administrador')),
+      gameButton(),
       h('button', { class: 'iconbtn install-btn' + (isStandalone() ? ' hidden' : ''), title: 'Instalar app', 'aria-label': 'Instalar app', onclick: installApp, html: ICON.download }),
       h('button', { class: 'iconbtn', title: 'Mi cuenta', 'aria-label': 'Mi cuenta', onclick: accountMenu, html: ICON.menu })),
     h('div', { class: 'search' }, els.search), els.listBox);
@@ -764,6 +793,7 @@ function accountMenu() {
   modal('Mi cuenta', h('div', {}, h('p', {}, h('b', {}, S.me.display_name), h('br'), S.me.email),
     h('p', { class: 'note' }, S.me.role === 'admin' ? 'Eres el administrador del chat.' : 'Solo puedes chatear con el administrador.')), [
     notifBtn,
+    { label: '🎮 Volver al juego', cls: 'ghost', on: (c) => { c(); showGame(); } },
     { label: 'Cambiar contraseña', cls: 'ghost', on: (c) => { c(); changePassword(); } },
     { label: 'Cerrar sesión', cls: 'danger', on: (c) => { c(); logout(); } },
   ].filter(Boolean));
