@@ -4,3 +4,7 @@ export const SUPABASE_URL = 'https://welweahxizjuufjyzbkj.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_UV4BqCheKwFdb2HZPuJqZg_bnE95JPj';
 export const APP_NAME = 'Chat Privado';
 export const MAX_FILE_MB = 50;
+
+// Clave gratuita de GIPHY para buscar GIFs (https://developers.giphy.com → Create an App → API).
+// Si se deja vacía, el panel de GIFs solo permite enviar GIFs desde la galería.
+export const GIPHY_KEY = '';

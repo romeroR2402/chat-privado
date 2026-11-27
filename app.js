@@ -1,6 +1,7 @@
 import { createClient } from './vendor/supabase.js';
 import { SUPABASE_URL, SUPABASE_KEY, APP_NAME, MAX_FILE_MB } from './config.js';
 import * as E2E from './crypto.js';
+import { createPicker, emojiOnlyCount } from './picker.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'chat-privado-auth' },
@@ -45,6 +46,8 @@ function toast(msg) {
 }
 const ICON = {
   send: '<svg viewBox="0 0 24 24"><path d="M2 21l21-9L2 3v7l15 2-15 2z"/></svg>',
+  smile: '<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm-3.5-9a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zm7 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM12 17.5c2.3 0 4.3-1.4 5.1-3.5H6.9c.8 2.1 2.8 3.5 5.1 3.5z"/></svg>',
+  download: '<svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>',
   clip: '<svg viewBox="0 0 24 24"><path d="M16.5 6v11.5a4 4 0 0 1-8 0V5a2.5 2.5 0 0 1 5 0v10.5a1 1 0 0 1-2 0V6H10v9.5a2.5 2.5 0 0 0 5 0V5a4 4 0 0 0-8 0v12.5a5.5 5.5 0 0 0 11 0V6h-1.5z"/></svg>',
   menu: '<svg viewBox="0 0 24 24"><path d="M12 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>',
   back: '<svg viewBox="0 0 24 24"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/></svg>',
@@ -83,6 +86,30 @@ function modal(title, body, buttons = []) {
 }
 const confirmDlg = (title, text, label = 'Aceptar', cls = '') => new Promise((res) =>
   modal(title, h('p', {}, text), [{ label: 'Cancelar', cls: 'ghost', on: (c) => { c(); res(false); } }, { label, cls, on: (c) => { c(); res(true); } }]));
+
+// ---------------------------------------------------------------- instalar como app
+let installEvt = null;
+const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; document.querySelectorAll('.install-btn').forEach((b) => b.classList.remove('hidden')); });
+window.addEventListener('appinstalled', () => { installEvt = null; document.querySelectorAll('.install-btn').forEach((b) => b.classList.add('hidden')); toast('¡App instalada! Búscala en tu pantalla de inicio.'); });
+
+async function installApp() {
+  if (installEvt) {
+    installEvt.prompt();
+    const { outcome } = await installEvt.userChoice.catch(() => ({}));
+    if (outcome === 'accepted') installEvt = null;
+    return;
+  }
+  const steps = isIOS()
+    ? ['Abre esta página en Safari.', 'Toca el botón Compartir (el cuadro con la flecha hacia arriba ⬆️).', 'Elige “Agregar a pantalla de inicio”.', 'Toca “Agregar”. Listo: aparecerá el ícono de Chat Privado.']
+    : ['Abre el menú del navegador (los tres puntos ⋮ arriba a la derecha).', 'Elige “Instalar app” o “Agregar a pantalla principal”.', 'Confirma con “Instalar”. Listo: aparecerá el ícono de Chat Privado.'];
+  modal('Instalar Chat Privado', h('div', {}, h('ol', { class: 'steps' }, ...steps.map((t) => h('li', {}, t))),
+    h('p', { class: 'note' }, 'Se abre a pantalla completa como cualquier app, sin barra del navegador.')), [{ label: 'Entendido', on: (c) => c() }]);
+}
+function installButton(cls = 'btn ghost block') {
+  return h('button', { class: cls + ' install-btn' + (isStandalone() ? ' hidden' : ''), type: 'button', onclick: installApp }, h('span', { html: ICON.download, class: 'ic' }), 'Instalar app');
+}
 
 // ---------------------------------------------------------------- arranque
 async function boot() {
@@ -218,6 +245,7 @@ function renderAuth(tab = 'login') {
       h('button', { class: tab === 'register' ? 'on' : '', onclick: () => renderAuth('register') }, 'Registrarme')),
     form,
     tab === 'login' ? h('button', { class: 'link', onclick: () => renderForgot(email.value) }, '¿Olvidaste tu contraseña?') : null,
+    installButton(),
     h('div', { class: 'lockline' }, icon('lock'), h('span', {},
       'Tus mensajes, fotos y videos se cifran en tu dispositivo. Tu contraseña también protege tu clave de cifrado: guárdala bien.')))));
   (tab === 'register' ? name : email).focus();
@@ -296,7 +324,7 @@ function renderUnlock(mode) {
         await createKeys(p); await enter();
       } catch (ex) { err.textContent = errText(ex); }
     } }, 'No puedo desbloquear: crear claves nuevas') : null,
-    h('br'), h('button', { class: 'link', onclick: logout }, 'Cerrar sesión'))));
+    h('br'), h('button', { class: 'link', onclick: logout }, 'Cerrar sesión'), installButton())));
   pass.focus();
 }
 
@@ -308,6 +336,7 @@ function renderWaiting() {
       ? 'El administrador desactivó tu acceso a este chat.'
       : `Hola ${S.me.display_name}. Tu cuenta está esperando la aprobación del administrador. Esta pantalla se actualizará sola cuando te acepte.`),
     h('p', { class: 'note' }, 'Cuenta: ', S.me.email),
+    installButton(),
     h('button', { class: 'btn ghost block', onclick: logout }, 'Cerrar sesión'))));
 }
 
@@ -419,13 +448,40 @@ function chatPane(withBack) {
     onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(min-width: 761px)').matches) { e.preventDefault(); sendText(); } } });
   els.file = h('input', { type: 'file', class: 'hidden', accept: 'image/*,video/*,application/pdf', multiple: true,
     onchange: async () => { const files = [...els.file.files]; els.file.value = ''; for (const f of files) await sendFile(f); } });
+  els.gifFile = h('input', { type: 'file', class: 'hidden', accept: 'image/gif',
+    onchange: async () => { const f = els.gifFile.files[0]; els.gifFile.value = ''; if (f) { els.picker.toggle(false); await sendFile(f); } } });
   els.banner = h('div', { class: 'banner hidden' });
-  els.composer = h('div', { class: 'composer' },
+  els.picker = createPicker({ h, onEmoji: insertEmoji, onGif: sendGif, onGalleryGif: () => els.gifFile.click() });
+  els.emojiBtn = h('button', { class: 'iconbtn', title: 'Emojis y GIFs', 'aria-label': 'Emojis y GIFs', html: ICON.smile,
+    onclick: () => { els.picker.toggle(); els.emojiBtn.classList.toggle('on', els.picker.open); } });
+  els.composer = h('div', { class: 'composer-wrap' }, els.picker.el, h('div', { class: 'composer' },
+    els.emojiBtn,
     h('button', { class: 'iconbtn', title: 'Adjuntar foto o video', 'aria-label': 'Adjuntar', onclick: () => els.file.click(), html: ICON.clip }),
-    els.input, els.file,
-    h('button', { class: 'send', title: 'Enviar', 'aria-label': 'Enviar', onclick: sendText, html: ICON.send }));
+    els.input, els.file, els.gifFile,
+    h('button', { class: 'send', title: 'Enviar', 'aria-label': 'Enviar', onclick: sendText, html: ICON.send })));
   els.withBack = withBack;
   return h('div', { class: 'main' + (S.me.role === 'admin' ? ' admin-main' : '') }, els.header, els.list, els.banner, els.composer);
+}
+
+function insertEmoji(e) {
+  const t = els.input, a = t.selectionStart ?? t.value.length, b = t.selectionEnd ?? t.value.length;
+  t.value = t.value.slice(0, a) + e + t.value.slice(b);
+  const pos = a + e.length; t.setSelectionRange(pos, pos);
+  t.dispatchEvent(new Event('input'));
+  if (window.matchMedia('(min-width: 761px)').matches) t.focus();
+}
+
+// El GIF elegido se descarga y se manda cifrado como video en bucle (como WhatsApp).
+async function sendGif(g) {
+  els.picker.toggle(false); els.emojiBtn.classList.remove('on');
+  const src = g.images.fixed_height?.mp4 || g.images.original?.mp4;
+  try {
+    toast('Enviando GIF…');
+    const res = await fetch(src, { referrerPolicy: 'no-referrer', credentials: 'omit' });
+    if (!res.ok) throw new Error('No se pudo descargar el GIF');
+    const blob = await res.blob();
+    await sendFile(new File([blob], (g.title || 'gif').slice(0, 60) + '.mp4', { type: 'video/mp4' }), { gif: true, quiet: true });
+  } catch (e) { toast('No se envió el GIF: ' + errText(e)); }
 }
 
 function renderChatHeader() {
@@ -483,14 +539,16 @@ function appendMessage(m, scroll) {
     if (m.body.file) content.push(mediaNode(m));
     if (m.body.text) content.push(h('span', {}, m.body.text));
   }
+  const big = !m.bad && !m.body.file ? emojiOnlyCount(m.body.text) : 0;
+  const isGif = !m.bad && m.body.file?.gif;
   const near = els.list.scrollHeight - els.list.scrollTop - els.list.clientHeight < 120;
-  els.list.append(h('div', { class: 'msg' + (mine ? ' mine' : '') + (m.bad ? ' bad' : ''), 'data-id': m.id }, ...content, time));
+  els.list.append(h('div', { class: 'msg' + (mine ? ' mine' : '') + (m.bad ? ' bad' : '') + (big ? ' jumbo j' + big : '') + (isGif ? ' gifmsg' : ''), 'data-id': m.id }, ...content, time));
   if (scroll && (near || mine)) els.list.scrollTop = els.list.scrollHeight;
 }
 
 function mediaNode(m) {
   const f = m.body.file;
-  const box = h('div', { class: 'media-ph' }, m.kind === 'video' ? '🎬 Descifrando video…' : m.kind === 'image' ? '🖼️ Descifrando foto…' : '📄 ' + f.name);
+  const box = h('div', { class: 'media-ph' }, f.gif ? 'GIF…' : m.kind === 'video' ? '🎬 Descifrando video…' : m.kind === 'image' ? '🖼️ Descifrando foto…' : '📄 ' + f.name);
   if (m.kind === 'file') {
     return h('button', { class: 'filebox', onclick: async () => { const url = await mediaUrl(m); if (url) { const a = h('a', { href: url, download: f.name }); a.click(); } } },
       h('span', {}, '📄'), h('span', {}, h('b', {}, f.name), h('br'), h('small', {}, fmtSize(f.size) + ' · descargar')));
@@ -498,11 +556,14 @@ function mediaNode(m) {
   mediaUrl(m).then((url) => {
     if (!url) { box.textContent = '⚠️ No se pudo descifrar el archivo'; return; }
     const near = els.list && els.list.scrollHeight - els.list.scrollTop - els.list.clientHeight < 160;
-    const el = m.kind === 'video'
+    const el = f.gif
+      ? h('div', { class: 'gifwrap' }, h('video', { class: 'media', src: url, autoplay: true, loop: true, muted: true, playsinline: true, preload: 'auto' }), h('span', { class: 'giftag' }, 'GIF'))
+      : m.kind === 'video'
       ? h('video', { class: 'media', src: url, controls: true, playsinline: true, preload: 'metadata' })
       : h('img', { class: 'media', src: url, alt: f.name || 'foto', onclick: () => viewer(url, 'image') });
     box.replaceWith(el);
-    if (near) el.addEventListener(m.kind === 'video' ? 'loadedmetadata' : 'load', () => { els.list.scrollTop = els.list.scrollHeight; }, { once: true });
+    if (f.gif) { const v = el.querySelector('video'); v.muted = true; v.play().catch(() => {}); }
+    if (near) (el.querySelector('video') || el).addEventListener(m.kind === 'video' ? 'loadedmetadata' : 'load', () => { els.list.scrollTop = els.list.scrollHeight; }, { once: true });
   });
   return box;
 }
@@ -555,16 +616,17 @@ async function sendText() {
   if (!text) return;
   if (text.length > 20000) return toast('El mensaje es demasiado largo.');
   els.input.value = ''; els.input.style.height = 'auto';
+  if (els.picker?.open && !window.matchMedia('(min-width: 761px)').matches) { els.picker.toggle(false); els.emojiBtn.classList.remove('on'); }
   try { await insertMessage('text', { text }); }
   catch (e) { els.input.value = text; toast('No se envió: ' + errText(e)); }
   els.input.focus();
 }
 
-async function sendFile(file) {
+async function sendFile(file, opts = {}) {
   if (file.size > MAX_FILE_MB * 1048576) return toast(`El archivo supera ${MAX_FILE_MB} MB.`);
   const kind = file.type.startsWith('image/') ? 'image' : file.type.startsWith('video/') ? 'video' : 'file';
   const conv = S.conv;
-  toast(`Cifrando y enviando ${file.name}…`);
+  if (!opts.quiet) toast(`Cifrando y enviando ${file.name}…`);
   try {
     if (!(await keyFor(conv))) throw new Error('La otra persona aún no tiene claves de cifrado.');
     const sealed = await E2E.sealFile(await file.arrayBuffer());
@@ -572,7 +634,7 @@ async function sendFile(file) {
     const { error } = await sb.storage.from('chat-media').upload(path, sealed.blob, { contentType: 'application/octet-stream', upsert: false });
     if (error) throw error;
     // El nombre, tipo y la clave del archivo viajan DENTRO del mensaje cifrado.
-    await insertMessage(kind, { file: { key: sealed.key, iv: sealed.iv, name: file.name.slice(0, 200), mime: file.type, size: file.size } }, path);
+    await insertMessage(kind, { file: { key: sealed.key, iv: sealed.iv, name: file.name.slice(0, 200), mime: file.type, size: file.size, ...(opts.gif ? { gif: true } : {}) } }, path);
   } catch (e) { toast('No se envió el archivo: ' + errText(e)); }
 }
 
@@ -599,6 +661,7 @@ async function renderAdmin() {
   els.listBox = h('div', { class: 'list' });
   els.side.append(
     h('div', { class: 'topbar' }, avatar(S.me.display_name), h('div', { class: 'title' }, h('b', {}, S.me.display_name), h('small', {}, 'Administrador')),
+      h('button', { class: 'iconbtn install-btn' + (isStandalone() ? ' hidden' : ''), title: 'Instalar app', 'aria-label': 'Instalar app', onclick: installApp, html: ICON.download }),
       h('button', { class: 'iconbtn', title: 'Mi cuenta', 'aria-label': 'Mi cuenta', onclick: accountMenu, html: ICON.menu })),
     h('div', { class: 'search' }, els.search), els.listBox);
   await refreshAdminData();
@@ -705,6 +768,7 @@ function accountMenu() {
     { label: 'Cambiar contraseña', cls: 'ghost', on: (c) => { c(); changePassword(); } },
     { label: 'Cerrar sesión', cls: 'danger', on: (c) => { c(); logout(); } },
   ].filter(Boolean));
+  if (!isStandalone()) document.querySelector('.modal .row')?.before(installButton());
 }
 
 function changePassword() {

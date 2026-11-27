@@ -8,6 +8,13 @@ Chat al estilo WhatsApp entre **el administrador y cada usuario aprobado**, con 
 - Cada usuario solo ve y escribe en su chat con el administrador. Los usuarios no se ven entre sí.
 - El administrador puede aprobar, rechazar y bloquear usuarios.
 
+## Emojis, GIFs e instalación
+- **Emojis**: botón 😊 junto al clip. Tiene categorías y una sección de "Recientes". Si un mensaje lleva solo 1 a 3 emojis, se ven grandes, como en WhatsApp.
+- **GIFs**: pestaña "GIF" del mismo panel. El GIF elegido se descarga y se envía **cifrado** como video en bucle. También se pueden enviar GIFs desde la galería.
+  - Para **buscar** GIFs hace falta una clave gratuita de GIPHY: entra a https://developers.giphy.com → *Create an App* → *API*, copia la clave y pégala en `config.js` (`GIPHY_KEY`).
+  - Lo que se escribe en el buscador de GIFs sí lo ve GIPHY. Los mensajes no.
+- **Instalar como app**: botón "Instalar app" en la pantalla de entrada y en *Mi cuenta*. En Android, y en computadoras con Chrome o Edge, se instala con un clic. En iPhone muestra los pasos (Safari → Compartir → Agregar a pantalla de inicio).
+
 ## Seguridad
 - **Cifrado de extremo a extremo** (Web Crypto: ECDH P‑256 + AES‑256‑GCM). Los textos, fotos, videos y PDF se cifran en el dispositivo antes de enviarse. En Supabase solo se guardan datos ilegibles.
 - La clave privada de cada persona se guarda en el servidor **cifrada con su contraseña** (PBKDF2, 600 000 iteraciones). En el navegador se guarda como clave no exportable.
